@@ -1,0 +1,30 @@
+.DS_Store
+
+# Xcode user/local state
+*.xcuserstate
+*.xcscmblueprint
+xcuserdata/
+*.moved-aside
+
+# Build output
+build/
+DerivedData/
+*.ipa
+*.xcarchive
+*.dSYM
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Local environment and private signing/API material
+.env
+.env.*
+.private/
+*.p8
+*.p12
+*.mobileprovision
+*.cer
+*.key
+*.pem
+
