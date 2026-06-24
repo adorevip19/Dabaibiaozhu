@@ -19,7 +19,9 @@ final class ShareImportOpenURLRouter: ObservableObject {
     @Published private(set) var latestEvent: ShareImportOpenURLEvent?
 
     func receive(_ url: URL) {
-        NSLog("[DabaibiaozhuApp][ShareImport] scene onOpenURL received url=%@", url.absoluteString)
+        let message = "scene onOpenURL received url=\(url.absoluteString)"
+        NSLog("[DabaibiaozhuApp][ShareImport] %@", message)
+        SharedImageImportStore.appendShareDebugLogLine("[APP] \(message)")
         latestEvent = ShareImportOpenURLEvent(url: url)
     }
 }

@@ -21,6 +21,7 @@ struct ContentView: View {
     @State private var showClearAlert = false
     @State private var showReplaceImageAlert = false
     @State private var showStyleSheet = false
+    @State private var showShareDebugLog = false
     @State private var shareExport: ShareExport?
     @State private var pendingReplacementImage: UIImage?
     @State private var stagePanStart: StagePanStart?
@@ -139,6 +140,10 @@ struct ContentView: View {
                 updateLineStyle: updateGlobalLineStyle,
                 updateStyle: updateStyle
             )
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showShareDebugLog) {
+            ShareDebugLogView()
                 .presentationDetents([.medium, .large])
         }
         .sheet(item: $shareExport) { export in
@@ -430,9 +435,13 @@ struct ContentView: View {
                     saveToPhotos: {
                         showFloatingMenu = false
                         savePNGToPhotoLibrary()
+                    },
+                    openDebugLog: {
+                        showFloatingMenu = false
+                        showShareDebugLog = true
                     }
                 )
-                .frame(maxHeight: min(430, max(240, viewport.height - 120)), alignment: .bottom)
+                .frame(maxHeight: min(486, max(240, viewport.height - 120)), alignment: .bottom)
                 .padding(.trailing, 18)
                 .padding(.bottom, 86)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -594,7 +603,7 @@ struct ContentView: View {
     }
 
     private var isPresentingModal: Bool {
-        showStyleSheet || shareExport != nil || photoSaveResult != nil || showAddAlert || showEditAlert || showClearAlert || showReplaceImageAlert
+        showStyleSheet || showShareDebugLog || shareExport != nil || photoSaveResult != nil || showAddAlert || showEditAlert || showClearAlert || showReplaceImageAlert
     }
 
     private var activeViewport: CGSize {
@@ -614,6 +623,7 @@ struct ContentView: View {
 
     private func logShareImport(_ message: String) {
         NSLog("[DabaibiaozhuApp][ShareImport] %@", message)
+        SharedImageImportStore.appendShareDebugLogLine("[APP] \(message)")
     }
 
     private func formatSize(_ size: CGSize) -> String {
@@ -2127,6 +2137,86 @@ private struct EmptyState: View {
     }
 }
 
+private struct ShareDebugLogView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var logText = ""
+    @State private var statusText = "正在读取"
+    @State private var didCopy = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("share_debug.log")
+                        .font(.headline.weight(.semibold))
+                    Text(statusText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                }
+
+                ScrollView {
+                    Text(logText.isEmpty ? "还没有分享导入日志。先从相册或其他 App 分享一张图片到大白标注，再回到这里刷新。" : logText)
+                        .font(.system(.footnote, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .padding(12)
+                }
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.black.opacity(0.08), lineWidth: 1))
+
+                if didCopy {
+                    Text("已复制日志")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(16)
+            .navigationTitle("分享导入日志")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") {
+                        dismiss()
+                    }
+                }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("刷新") {
+                        reload()
+                    }
+                    Button("复制") {
+                        UIPasteboard.general.string = logText
+                        didCopy = true
+                    }
+                    .disabled(logText.isEmpty)
+                    Button("清空", role: .destructive) {
+                        _ = SharedImageImportStore.clearShareDebugLog()
+                        reload()
+                    }
+                }
+            }
+            .task {
+                reload()
+            }
+        }
+    }
+
+    private func reload() {
+        let result = SharedImageImportStore.readShareDebugLog()
+        logText = result.text
+        didCopy = false
+
+        var details = "状态 \(result.status) · \(result.bytes) bytes"
+        if let fileURL = result.fileURL {
+            details += " · \(fileURL.lastPathComponent)"
+        }
+        if let errorDescription = result.errorDescription {
+            details += " · \(errorDescription)"
+        }
+        statusText = details
+    }
+}
+
 private struct FloatingToolPanel: View {
     let mode: EditorMode
     let fontSize: CGFloat
@@ -2140,6 +2230,7 @@ private struct FloatingToolPanel: View {
     let clearAll: () -> Void
     let sharePNG: () -> Void
     let saveToPhotos: () -> Void
+    let openDebugLog: () -> Void
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -2218,6 +2309,13 @@ private struct FloatingToolPanel: View {
                 .buttonStyle(.plain)
                 .disabled(!hasImage)
                 .opacity(hasImage ? 1 : 0.42)
+
+                Divider()
+
+                Button(action: openDebugLog) {
+                    FloatingMenuRow(title: "导入日志", systemImage: "doc.text.magnifyingglass")
+                }
+                .buttonStyle(.plain)
             }
             .padding(12)
         }
